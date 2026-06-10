@@ -1,6 +1,6 @@
 [project]
 name = "cognitoforms"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python client library for the Cognito Forms REST API"
 readme = "README.md"
 authors = [

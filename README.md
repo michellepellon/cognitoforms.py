@@ -102,6 +102,43 @@ client.create_entry("my-form-id", {
 })
 ```
 
+### Views (bulk entry listing)
+
+Saved entry views can be listed in bulk through the OData endpoint — the practical way to fetch every entry of a form, since the REST entries endpoint is per-entry only.
+
+```python
+client.list_view_entries(form_id, view_id,
+                         select=None)          # str | sequence of str; -> list[dict]
+client.count_view_entries(form_id, view_id)    # -> int (via OData $count)
+```
+
+```python
+with CognitoFormsClient(timeout=120.0) as client:
+    rows = client.list_view_entries("541", "2", select=["Id", "Entry_DateSubmitted"])
+    for row in rows:
+        print(row["Id"])
+```
+
+```python
+async with AsyncCognitoFormsClient(timeout=120.0) as client:
+    total = await client.count_view_entries("541", "2")
+    rows = await client.list_view_entries("541", "2")
+```
+
+**Finding the ids.** These are the numeric ids from the Entries page sync URL in the Cognito Forms UI — for `.../api/odata/Forms(541)/Views(2)/Entries`, the form id is `"541"` and the view id is `"2"` (the "All Entries" view is typically a low number like `2`).
+
+**Rows are flattened view columns, not full entries.** Each row contains the columns configured on the view, with section fields flattened to `Section_Field` keys (e.g. `Entry_DateSubmitted`, `Entry_Status`), and an `Id` holding the entry number. Repeating sections are omitted or flattened. For the full nested entry, pass the id to the REST endpoint: `client.get_entry(form_id, str(row["Id"]))`.
+
+`select` narrows the returned columns (column names are case-sensitive); pass a string (`"Id,Entry_Status"`) or a sequence (`["Id", "Entry_Status"]`).
+
+**The server ignores `$top`, `$skip`, `$filter`, and `$orderby`** — the full view is always returned, so this library deliberately exposes no filtering or paging parameters. Filter the returned rows in Python instead. If the server ever emits an `@odata.nextLink`, it is followed automatically.
+
+**Large views are slow server-side** (roughly 80 seconds for a 5,600-entry form). Raise the constructor `timeout` for big views:
+
+```python
+client = CognitoFormsClient(timeout=300.0)
+```
+
 ### Imports
 
 ```python

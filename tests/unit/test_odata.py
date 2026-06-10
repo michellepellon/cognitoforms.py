@@ -4,7 +4,7 @@
 import pytest
 
 from cognitoforms import CognitoFormsError
-from cognitoforms._base import EndpointSpecs, odata_page, odata_query
+from cognitoforms._base import EndpointSpecs, odata_page, odata_query, same_origin
 
 
 class TestOdataQuery:
@@ -77,3 +77,25 @@ class TestViewEntriesSpec:
         spec = EndpointSpecs()._spec_absolute_url("https://example.com/odata/next?page=2")
         assert spec.method == "GET"
         assert spec.path == "https://example.com/odata/next?page=2"
+
+
+class TestSameOrigin:
+    def test_same_scheme_and_host(self):
+        assert same_origin(
+            "https://www.cognitoforms.com/api/odata/next", "https://www.cognitoforms.com/api"
+        )
+
+    def test_different_host_rejected(self):
+        assert not same_origin(
+            "https://evil.example.com/api/odata", "https://www.cognitoforms.com/api"
+        )
+
+    def test_different_scheme_rejected(self):
+        assert not same_origin(
+            "http://www.cognitoforms.com/api", "https://www.cognitoforms.com/api"
+        )
+
+    def test_different_port_rejected(self):
+        assert not same_origin(
+            "https://www.cognitoforms.com:8443/api", "https://www.cognitoforms.com/api"
+        )

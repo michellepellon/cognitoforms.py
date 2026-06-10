@@ -11,7 +11,14 @@ from typing import IO, Any, cast
 
 import httpx
 
-from ._base import DEFAULT_BASE_URL, BaseClient, RequestSpec, connection_error, odata_page
+from ._base import (
+    DEFAULT_BASE_URL,
+    BaseClient,
+    RequestSpec,
+    connection_error,
+    odata_page,
+    same_origin,
+)
 from .exceptions import CognitoFormsError, error_from_response
 
 
@@ -132,6 +139,10 @@ class CognitoFormsClient(BaseClient):
         while next_link is not None:
             if next_link in seen:
                 raise CognitoFormsError(f"OData nextLink did not advance: {next_link}")
+            if not same_origin(next_link, self.base_url):
+                raise CognitoFormsError(
+                    f"OData nextLink is off-origin and will not be followed: {next_link}"
+                )
             seen.add(next_link)
             page, next_link = odata_page(self._request(self._spec_absolute_url(next_link)))
             rows.extend(page)
@@ -365,6 +376,10 @@ class AsyncCognitoFormsClient(BaseClient):
         while next_link is not None:
             if next_link in seen:
                 raise CognitoFormsError(f"OData nextLink did not advance: {next_link}")
+            if not same_origin(next_link, self.base_url):
+                raise CognitoFormsError(
+                    f"OData nextLink is off-origin and will not be followed: {next_link}"
+                )
             seen.add(next_link)
             page, next_link = odata_page(await self._request(self._spec_absolute_url(next_link)))
             rows.extend(page)

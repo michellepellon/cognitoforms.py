@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from importlib import metadata
 from typing import IO, Any, Literal, cast
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -120,6 +120,16 @@ def odata_query(select: str | Sequence[str] | None, count: bool) -> dict[str, An
     if count:
         params["$count"] = "true"
     return params
+
+
+def same_origin(url: str, base_url: str) -> bool:
+    """True when url shares scheme and host (incl. port) with base_url.
+
+    Follow-up requests to server-provided URLs carry the Authorization
+    header, so they must never leave the API's origin.
+    """
+    a, b = urlsplit(url), urlsplit(base_url)
+    return (a.scheme, a.netloc) == (b.scheme, b.netloc)
 
 
 def odata_page(payload: Any) -> tuple[list[dict[str, Any]], str | None]:

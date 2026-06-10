@@ -186,3 +186,22 @@ class TestAsyncCountViewEntries:
     async def test_falls_back_to_value_length(self, aclient, respx_mock):
         respx_mock.get(VIEW_URL).respond(json={"value": [{"Id": 1}, {"Id": 2}]})
         assert await aclient.count_view_entries("541", "2") == 2
+
+
+class TestOffOriginNextLink:
+    def test_off_origin_next_link_raises_without_following(self, client, respx_mock):
+        route = respx_mock.get(VIEW_URL).respond(
+            json={"value": [{"Id": 1}], "@odata.nextLink": "https://evil.example.com/odata"}
+        )
+        with pytest.raises(CognitoFormsError, match="off-origin"):
+            client.list_view_entries("541", "2")
+        assert route.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_async_off_origin_next_link_raises(self, aclient, respx_mock):
+        route = respx_mock.get(VIEW_URL).respond(
+            json={"value": [{"Id": 1}], "@odata.nextLink": "https://evil.example.com/odata"}
+        )
+        with pytest.raises(CognitoFormsError, match="off-origin"):
+            await aclient.list_view_entries("541", "2")
+        assert route.call_count == 1

@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import os
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from importlib import metadata
@@ -109,6 +109,32 @@ def isoformat_param(value: datetime | str | None) -> str | None:
     return value
 
 
+def odata_query(select: str | Sequence[str] | None, count: bool) -> dict[str, Any]:
+    """Build OData query params: $select (comma-joined, case-sensitive) and $count.
+
+    Absent options are omitted entirely so the request carries no empty params.
+    """
+    params: dict[str, Any] = {}
+    if select is not None:
+        params["$select"] = select if isinstance(select, str) else ",".join(select)
+    if count:
+        params["$count"] = "true"
+    return params
+
+
+def odata_page(payload: Any) -> tuple[list[dict[str, Any]], str | None]:
+    """Extract the row list and follow-up nextLink from an OData response payload.
+
+    Raises CognitoFormsError when the payload has no "value" list, which means
+    the response is not the documented OData shape.
+    """
+    value = payload.get("value") if isinstance(payload, dict) else None
+    if not isinstance(value, list):
+        raise CognitoFormsError('OData response has no "value" list')
+    next_link = payload.get("@odata.nextLink")
+    return value, next_link if isinstance(next_link, str) else None
+
+
 def file_content(file: bytes | IO[bytes]) -> bytes:
     """Materialize file input as bytes so the body can be rebuilt on retry."""
     if isinstance(file, bytes):
@@ -173,6 +199,26 @@ class EndpointSpecs:
             f"/forms/{encode_path_segment(form_id)}/entries/{encode_path_segment(entry_id)}",
             expects="none",
         )
+
+    def _spec_list_view_entries(
+        self,
+        form_id: str,
+        view_id: str,
+        *,
+        select: str | Sequence[str] | None = None,
+        count: bool = False,
+    ) -> RequestSpec:
+        params = odata_query(select, count)
+        return RequestSpec(
+            "GET",
+            f"/odata/Forms({encode_path_segment(form_id)})"
+            f"/Views({encode_path_segment(view_id)})/Entries",
+            params=params or None,
+        )
+
+    def _spec_absolute_url(self, url: str) -> RequestSpec:
+        """A GET of a server-provided absolute URL (e.g. an OData @odata.nextLink)."""
+        return RequestSpec("GET", url)
 
     def _spec_import_entries(
         self,
@@ -271,7 +317,12 @@ class BaseClient(EndpointSpecs):
         }
 
     def _url(self, path: str) -> str:
-        """Absolute URL for a request path, for error messages and logging."""
+        """Absolute URL for a request path, for error messages and logging.
+
+        Absolute http(s) URLs (e.g. an OData nextLink) pass through unchanged.
+        """
+        if path.startswith(("http://", "https://")):
+            return path
         return self.base_url.rstrip("/") + path
 
     def _retry_delay(

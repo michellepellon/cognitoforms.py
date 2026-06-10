@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Sequence
 from datetime import datetime
 from typing import IO, Any, cast
 
 import httpx
 
-from ._base import DEFAULT_BASE_URL, BaseClient, RequestSpec, connection_error
-from .exceptions import error_from_response
+from ._base import DEFAULT_BASE_URL, BaseClient, RequestSpec, connection_error, odata_page
+from .exceptions import CognitoFormsError, error_from_response
 
 
 class CognitoFormsClient(BaseClient):
@@ -112,6 +112,44 @@ class CognitoFormsClient(BaseClient):
     def delete_entry(self, form_id: str, entry_id: str) -> None:
         """Delete an entry."""
         self._request(self._spec_delete_entry(form_id, entry_id))
+
+    def list_view_entries(
+        self, form_id: str, view_id: str, *, select: str | Sequence[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """List every row of a saved entry view via the OData endpoint.
+
+        Rows are the view's flattened columns (section fields appear as
+        "Section_Field" keys), not full entries; call get_entry(form_id,
+        str(row["Id"])) for the full nested entry. The server ignores
+        $top/$skip/$filter/$orderby and always returns the whole view, so large
+        views can take a minute or more -- raise the constructor timeout if
+        needed. A nextLink, if the server ever emits one, is followed
+        automatically.
+        """
+        spec = self._spec_list_view_entries(form_id, view_id, select=select)
+        rows, next_link = odata_page(self._request(spec))
+        seen: set[str] = set()
+        while next_link is not None:
+            if next_link in seen:
+                raise CognitoFormsError(f"OData nextLink did not advance: {next_link}")
+            seen.add(next_link)
+            page, next_link = odata_page(self._request(self._spec_absolute_url(next_link)))
+            rows.extend(page)
+        return rows
+
+    def count_view_entries(self, form_id: str, view_id: str) -> int:
+        """Count the rows in a saved entry view using OData $count.
+
+        Sends $count=true with $select=Id and returns @odata.count, falling back
+        to the number of returned rows if the annotation is absent. Counting
+        still scans the whole view server-side, so large views can be slow --
+        raise the constructor timeout if needed.
+        """
+        spec = self._spec_list_view_entries(form_id, view_id, select="Id", count=True)
+        payload = self._request(spec)
+        rows, _ = odata_page(payload)
+        count = payload.get("@odata.count")
+        return count if isinstance(count, int) else len(rows)
 
     def import_entries(
         self,
@@ -307,6 +345,44 @@ class AsyncCognitoFormsClient(BaseClient):
     async def delete_entry(self, form_id: str, entry_id: str) -> None:
         """Delete an entry."""
         await self._request(self._spec_delete_entry(form_id, entry_id))
+
+    async def list_view_entries(
+        self, form_id: str, view_id: str, *, select: str | Sequence[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """List every row of a saved entry view via the OData endpoint.
+
+        Rows are the view's flattened columns (section fields appear as
+        "Section_Field" keys), not full entries; call get_entry(form_id,
+        str(row["Id"])) for the full nested entry. The server ignores
+        $top/$skip/$filter/$orderby and always returns the whole view, so large
+        views can take a minute or more -- raise the constructor timeout if
+        needed. A nextLink, if the server ever emits one, is followed
+        automatically.
+        """
+        spec = self._spec_list_view_entries(form_id, view_id, select=select)
+        rows, next_link = odata_page(await self._request(spec))
+        seen: set[str] = set()
+        while next_link is not None:
+            if next_link in seen:
+                raise CognitoFormsError(f"OData nextLink did not advance: {next_link}")
+            seen.add(next_link)
+            page, next_link = odata_page(await self._request(self._spec_absolute_url(next_link)))
+            rows.extend(page)
+        return rows
+
+    async def count_view_entries(self, form_id: str, view_id: str) -> int:
+        """Count the rows in a saved entry view using OData $count.
+
+        Sends $count=true with $select=Id and returns @odata.count, falling back
+        to the number of returned rows if the annotation is absent. Counting
+        still scans the whole view server-side, so large views can be slow --
+        raise the constructor timeout if needed.
+        """
+        spec = self._spec_list_view_entries(form_id, view_id, select="Id", count=True)
+        payload = await self._request(spec)
+        rows, _ = odata_page(payload)
+        count = payload.get("@odata.count")
+        return count if isinstance(count, int) else len(rows)
 
     async def import_entries(
         self,

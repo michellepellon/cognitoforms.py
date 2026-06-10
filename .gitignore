@@ -1,0 +1,24 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Environment files
+.env
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Working scratch (spec is vendored in docs/)
+.docs-scratch/

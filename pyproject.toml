@@ -1,0 +1,62 @@
+[project]
+name = "cognitoforms"
+version = "0.1.0"
+description = "Python client library for the Cognito Forms REST API"
+readme = "README.md"
+authors = [
+    { name = "Michelle Pellon", email = "mgracepellon+github@gmail.com" }
+]
+requires-python = ">=3.11"
+license = "MIT"
+keywords = ["cognito-forms", "cognitoforms", "forms", "rest", "api-client", "httpx"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx>=0.28.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/michellepellon/cognitoforms.py"
+Repository = "https://github.com/michellepellon/cognitoforms.py"
+Issues = "https://github.com/michellepellon/cognitoforms.py/issues"
+Documentation = "https://www.cognitoforms.com/support/475/data-integration/cognito-forms-api"
+
+[build-system]
+requires = ["uv_build>=0.11.18,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.1.0",
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.4.0",
+    "respx>=0.23.1",
+    "ruff>=0.15.16",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = '-m "not e2e"'
+filterwarnings = ["error"]
+markers = [
+    "e2e: end-to-end tests that hit the real Cognito Forms API (require COGNITOFORMS_API_KEY)",
+]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B", "SIM"]
